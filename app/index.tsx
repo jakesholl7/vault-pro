@@ -1,48 +1,44 @@
-import { BlurView } from 'expo-blur';
 import React, { useEffect } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
-import CalculatorOverlay from '../components/CalculatorOverlay';
-import Wallet from '../components/Wallet';
 import { VaultProvider, useVault } from '../contexts/VaultContext';
+import Calculator from '../components/Calculator';
+import Dashboard from '../components/Dashboard';
+import OnboardEquation from '../components/OnboardEquation';
 
 const AppContent: React.FC = () => {
-  const { isCalculatorVisible, isUnlocked, showCalculator } = useVault();
+  const { isUnlocked, isFirstLaunch, lock } = useVault();
 
+  // Auto-lock when app goes to background
   useEffect(() => {
-    const subscription = AppState.addEventListener('change', (nextAppState) => {
-      if (nextAppState === 'background' && isUnlocked && !isCalculatorVisible) {
-        showCalculator();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'background' && isUnlocked) {
+        lock();
       }
     });
+    return () => sub.remove();
+  }, [isUnlocked, lock]);
 
-    return () => subscription?.remove();
-  }, [isUnlocked, isCalculatorVisible, showCalculator]);
+  if (isFirstLaunch) {
+    return <OnboardEquation />;
+  }
 
-  return (
-    <View style={styles.container}>
-      {isUnlocked && (
-        <BlurView intensity={isCalculatorVisible ? 50 : 0} style={styles.blur}>
-          <Wallet />
-        </BlurView>
-      )}
-      <CalculatorOverlay />
-    </View>
-  );
+  if (!isUnlocked) {
+    return <Calculator mode="fullscreen" />;
+  }
+
+  return <Dashboard />;
 };
 
 export default function HomeScreen() {
   return (
     <VaultProvider>
-      <AppContent />
+      <View style={styles.root}>
+        <AppContent />
+      </View>
     </VaultProvider>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  blur: {
-    flex: 1,
-  },
+  root: { flex: 1, backgroundColor: '#000' },
 });
