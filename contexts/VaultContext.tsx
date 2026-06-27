@@ -1,5 +1,5 @@
 import React, { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
-import * as SecureStore from 'expo-secure-store';
+import * as SecureStore from '../utils/secureStorage';
 import { networks, defaultNetwork } from '../config/networks';
 
 type DashboardTab = 'portfolio' | 'trade' | 'stake' | 'gamefi';

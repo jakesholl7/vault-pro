@@ -1,5 +1,5 @@
 import { ethers } from 'ethers';
-import * as SecureStore from 'expo-secure-store';
+import * as SecureStore from '../../utils/secureStorage';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
