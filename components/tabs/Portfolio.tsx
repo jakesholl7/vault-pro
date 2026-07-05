@@ -1,5 +1,5 @@
 import { ethers } from 'ethers';
-import * as SecureStore from '../../utils/secureStorage';
+import * as Clipboard from 'expo-clipboard';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
@@ -12,6 +12,9 @@ import {
 } from 'react-native';
 import { useVault } from '../../contexts/VaultContext';
 import { networks } from '../../config/networks';
+import { getProvider, loadWallet } from '../../utils/wallet';
+import ReceiveModal from '../ReceiveModal';
+import SendModal from '../SendModal';
 
 const CHAINS = Object.keys(networks);
 
@@ -21,31 +24,27 @@ const Portfolio: React.FC = () => {
   const [balance, setBalance] = useState('0');
   const [refreshing, setRefreshing] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [sendVisible, setSendVisible] = useState(false);
+  const [receiveVisible, setReceiveVisible] = useState(false);
 
   const net = networks[currentNetwork];
 
   const loadBalance = useCallback(
     async (addr: string) => {
       try {
-        const provider = new ethers.JsonRpcProvider(net.rpc);
+        const provider = getProvider(currentNetwork);
         const bal = await provider.getBalance(addr);
         setBalance(parseFloat(ethers.formatEther(bal)).toFixed(6));
       } catch {
         setBalance('—');
       }
     },
-    [net.rpc]
+    [currentNetwork]
   );
 
-  const loadWallet = useCallback(async () => {
+  const initWallet = useCallback(async () => {
     try {
-      let key = await SecureStore.getItemAsync('privateKey');
-      if (!key) {
-        const w = ethers.Wallet.createRandom();
-        await SecureStore.setItemAsync('privateKey', w.privateKey);
-        key = w.privateKey;
-      }
-      const wallet = new ethers.Wallet(key);
+      const wallet = await loadWallet();
       setAddress(wallet.address);
       await loadBalance(wallet.address);
     } catch {
@@ -54,8 +53,8 @@ const Portfolio: React.FC = () => {
   }, [loadBalance]);
 
   useEffect(() => {
-    loadWallet();
-  }, [loadWallet]);
+    initWallet();
+  }, [initWallet]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -93,7 +92,10 @@ const Portfolio: React.FC = () => {
         <Text style={styles.addressText}>{shortAddress}</Text>
         <TouchableOpacity
           style={styles.copyBtn}
-          onPress={() => setCopied(true)}
+          onPress={async () => {
+            await Clipboard.setStringAsync(address);
+            setCopied(true);
+          }}
         >
           <Text style={styles.copyText}>{copied ? 'Copied!' : 'Copy'}</Text>
         </TouchableOpacity>
@@ -125,12 +127,27 @@ const Portfolio: React.FC = () => {
 
       {/* Action buttons */}
       <View style={styles.actions}>
-        {['Send', 'Receive', 'Buy', 'Sell'].map((action) => (
-          <TouchableOpacity key={action} style={styles.actionBtn}>
-            <Text style={styles.actionIcon}>
-              {action === 'Send' ? '↑' : action === 'Receive' ? '↓' : action === 'Buy' ? '+' : '−'}
-            </Text>
+        <TouchableOpacity
+          style={styles.actionBtn}
+          onPress={() => setSendVisible(true)}
+          testID="action-send"
+        >
+          <Text style={styles.actionIcon}>↑</Text>
+          <Text style={styles.actionLabel}>Send</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.actionBtn}
+          onPress={() => setReceiveVisible(true)}
+          testID="action-receive"
+        >
+          <Text style={styles.actionIcon}>↓</Text>
+          <Text style={styles.actionLabel}>Receive</Text>
+        </TouchableOpacity>
+        {(['Buy', 'Sell'] as const).map((action) => (
+          <TouchableOpacity key={action} style={[styles.actionBtn, styles.actionBtnDisabled]} disabled>
+            <Text style={styles.actionIcon}>{action === 'Buy' ? '+' : '−'}</Text>
             <Text style={styles.actionLabel}>{action}</Text>
+            <Text style={styles.soonBadge}>soon</Text>
           </TouchableOpacity>
         ))}
       </View>
@@ -165,6 +182,17 @@ const Portfolio: React.FC = () => {
           <Text style={styles.assetBalanceValue}>—</Text>
         </View>
       </View>
+
+      <SendModal
+        visible={sendVisible}
+        onClose={() => setSendVisible(false)}
+        onSent={() => loadBalance(address)}
+      />
+      <ReceiveModal
+        visible={receiveVisible}
+        address={address}
+        onClose={() => setReceiveVisible(false)}
+      />
     </ScrollView>
   );
 };
@@ -233,8 +261,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#2A2A3A',
   },
+  actionBtnDisabled: { opacity: 0.4 },
   actionIcon: { fontSize: 22, color: '#6C63FF', fontWeight: '700', marginBottom: 4 },
   actionLabel: { fontSize: 12, color: '#8B8BA7' },
+  soonBadge: { fontSize: 9, color: '#6C63FF', marginTop: 2 },
   assetCard: {
     flexDirection: 'row',
     alignItems: 'center',
