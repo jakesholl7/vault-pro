@@ -1,62 +1,100 @@
-import React, { createContext, ReactNode, useContext, useState } from 'react';
+import React, { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
+import * as SecureStore from '../utils/secureStorage';
 import { networks, defaultNetwork } from '../config/networks';
 
+type DashboardTab = 'portfolio' | 'trade' | 'stake' | 'gamefi';
+
 interface VaultContextType {
-  isCalculatorVisible: boolean;
+  // Lock state
   isUnlocked: boolean;
-  isWatchOnly: boolean;
+  isFirstLaunch: boolean;
+  unlockEquation: string | null;
+
+  // Calculator sheet (pull-up when unlocked)
+  isCalcSheetOpen: boolean;
+  openCalcSheet: () => void;
+  closeCalcSheet: () => void;
+
+  // Actions
+  setUnlockEquation: (eq: string) => Promise<void>;
+  tryUnlock: (expression: string) => boolean;
+  lock: () => void;
+
+  // Dashboard
+  activeTab: DashboardTab;
+  setActiveTab: (tab: DashboardTab) => void;
+
+  // Network
   currentNetwork: string;
-  showCalculator: () => void;
-  hideCalculator: () => void;
-  unlockWallet: () => void;
-  unlockWatchOnly: () => void;
   setNetwork: (network: string) => void;
 }
 
 const VaultContext = createContext<VaultContextType | undefined>(undefined);
 
 export const useVault = () => {
-  const context = useContext(VaultContext);
-  if (!context) {
-    throw new Error('useVault must be used within a VaultProvider');
-  }
-  return context;
+  const ctx = useContext(VaultContext);
+  if (!ctx) throw new Error('useVault must be used within VaultProvider');
+  return ctx;
 };
 
-interface VaultProviderProps {
-  children: ReactNode;
-}
-
-export const VaultProvider: React.FC<VaultProviderProps> = ({ children }) => {
-  const [isCalculatorVisible, setIsCalculatorVisible] = useState(true);
+export const VaultProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [isUnlocked, setIsUnlocked] = useState(false);
-  const [isWatchOnly, setIsWatchOnly] = useState(false);
+  const [isFirstLaunch, setIsFirstLaunch] = useState(true);
+  const [unlockEquation, setUnlockEquationState] = useState<string | null>(null);
+  const [isCalcSheetOpen, setIsCalcSheetOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<DashboardTab>('portfolio');
   const [currentNetwork, setCurrentNetwork] = useState(defaultNetwork);
 
-  const showCalculator = () => setIsCalculatorVisible(true);
-  const hideCalculator = () => setIsCalculatorVisible(false);
-  const unlockWallet = () => {
+  useEffect(() => {
+    SecureStore.getItemAsync('unlockEquation').then((eq) => {
+      if (eq) {
+        setUnlockEquationState(eq);
+        setIsFirstLaunch(false);
+      }
+    });
+  }, []);
+
+  const setUnlockEquation = useCallback(async (eq: string) => {
+    await SecureStore.setItemAsync('unlockEquation', eq);
+    setUnlockEquationState(eq);
+    setIsFirstLaunch(false);
     setIsUnlocked(true);
-    setIsWatchOnly(false);
-  };
-  const unlockWatchOnly = () => {
-    setIsUnlocked(true);
-    setIsWatchOnly(true);
-  };
-  const setNetwork = (network: string) => setCurrentNetwork(network);
+  }, []);
+
+  const tryUnlock = useCallback(
+    (expression: string): boolean => {
+      if (!unlockEquation) return false;
+      if (expression.trim() === unlockEquation.trim()) {
+        setIsUnlocked(true);
+        return true;
+      }
+      return false;
+    },
+    [unlockEquation]
+  );
+
+  const lock = useCallback(() => {
+    setIsUnlocked(false);
+    setIsCalcSheetOpen(false);
+    setActiveTab('portfolio');
+  }, []);
 
   return (
     <VaultContext.Provider
       value={{
-        isCalculatorVisible,
         isUnlocked,
-        isWatchOnly,
+        isFirstLaunch,
+        unlockEquation,
+        isCalcSheetOpen,
+        openCalcSheet: () => setIsCalcSheetOpen(true),
+        closeCalcSheet: () => setIsCalcSheetOpen(false),
+        setUnlockEquation,
+        tryUnlock,
+        lock,
+        activeTab,
+        setActiveTab,
         currentNetwork,
-        showCalculator,
-        hideCalculator,
-        unlockWallet,
-        unlockWatchOnly,
-        setNetwork,
+        setNetwork: setCurrentNetwork,
       }}
     >
       {children}
